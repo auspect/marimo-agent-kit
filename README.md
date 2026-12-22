@@ -59,6 +59,7 @@ seul avertissement. C'est un `AG304` sur un tableau HTML assemblé à partir de 
 | `skills/` | Les agents qui lisent des skills | Contient `marimo-agent-kit`, `wigglystuff`, `marimo-lens` et `marimo-studio-vues`. |
 | `mak hook` | Claude Code, Copilot | Vérifie chaque notebook que l'agent écrit. Une erreur bloque l'agent, un avertissement lui est signalé. Au démarrage, donne le gestionnaire de paquets du projet et ses consignes. |
 | `mak.audit()` | L'utilisateur, dans le notebook | Affiche le rapport et le message à renvoyer à l'agent. |
+| `mak.conversations()` | L'utilisateur, dans le notebook | Télécharge les conversations du panneau IA de marimo. |
 | `mak sonde-llm`, `mak confidentialite` | L'utilisateur | Testent ce qu'un LLM interne accepte, et ce qui sort du poste. |
 | `mak contexte`, `mak marimo` | Les agents, l'utilisateur | Disent le gestionnaire de paquets du projet et ses consignes, et lancent le marimo du projet. |
 | `mak garde` | L'utilisateur | Fait le bilan de la garde avant outil, ou juge une commande à l'essai. |
@@ -205,6 +206,35 @@ mak.audit()
 Les deux captures montrent `mauvais.py` dans l'éditeur de marimo 0.25.2, toutes cellules lancées,
 dans une fenêtre de 1 280 pixels. Les erreurs silencieuses n'apparaissent que dans la seconde.
 Ce sont le `mo.md` sans `f`, la mutation, la case à cocher non liée et le bouton sans effet.
+
+### Exporter les conversations du panneau IA
+
+marimo garde les conversations du panneau IA dans le navigateur et n'offre pas de les exporter.
+Pour les récupérer, même longtemps après, sans rien installer ni mettre à jour :
+
+1. ouvre [`exemples/exporter-conversations.txt`](exemples/exporter-conversations.txt) et copie tout
+   le texte ;
+2. dans marimo, colle-le dans une cellule vide de n'importe quel notebook, puis lance la cellule ;
+3. descends sous le code, clique sur « Tout en Markdown », puis supprime la cellule.
+
+Si le kit est dans l'environnement du notebook, cette cellule donne le même résultat :
+
+```python
+import marimo_agent_kit as mak
+mak.conversations()
+```
+
+Elle liste les conversations, tous notebooks confondus, et les télécharge en Markdown, une par une
+ou toutes ensemble. Le JSON garde tout, y compris les pièces jointes. La lecture se fait dans le
+navigateur : rien ne passe par le noyau ni dans le fichier du notebook.
+
+Cela marche pour les conversations tenues avec marimo 0.14.0 ou plus. Avant, marimo ne les
+enregistrait pas : elles disparaissaient au rechargement de la page.
+
+Le navigateur range les conversations par adresse. Ouvre donc marimo dans le même navigateur, avec
+le même hôte et le même port qu'à l'époque, par exemple `marimo edit --port 2718`. `localhost` et
+`127.0.0.1` comptent pour deux adresses. Les agents externes de l'onglet Agents n'y sont pas :
+marimo ne garde dans le navigateur que la liste de leurs sessions, pas leurs messages.
 
 ### Widgets wigglystuff et marimo-lens sans réseau
 

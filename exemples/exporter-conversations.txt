@@ -1,0 +1,115 @@
+# Exporter les conversations du panneau IA de marimo : colle tout dans une cellule, lance-la, descends sous le code.
+import marimo as _mo
+
+_mo.iframe(r"""<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><style>
+body { margin: 0; font: 14px/1.5 system-ui, sans-serif; }
+button { font: inherit; color: inherit; background: transparent; border: 1px solid #8888; border-radius: 4px;
+  padding: 2px 10px; cursor: pointer; }
+button:hover { background: #8882; }
+ul { list-style: none; margin: 10px 0 0; padding: 0; }
+li { display: flex; gap: 12px; align-items: center; padding: 6px 0; border-top: 1px solid #8884; }
+li span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+</style></head><body><div id="tout"></div><ul id="liste"></ul><script>
+function bloc(texte, langue) {
+  const series = texte.match(/`+/g) || [];
+  const cloture = "`".repeat(Math.max(3, ...series.map((s) => s.length + 1)));
+  return cloture + langue + "\n" + texte + "\n" + cloture;
+}
+function repli(titre, corps) {
+  return "<details><summary>" + titre + "</summary>\n\n" + corps + "\n\n</details>";
+}
+function partie(p) {
+  if (p.type === "text") return p.text;
+  if (p.type === "reasoning") return p.text || p.reasoning ? repli("Raisonnement", p.text || p.reasoning) : "";
+  if (p.type === "file") return "*Pièce jointe : " + (p.filename || p.mediaType || "fichier") + "*";
+  if (p.type === "source-url") return "Source : <" + p.url + ">";
+  if (p.type === "tool-invocation") {
+    const appel = p.toolInvocation;
+    return partie({ type: "dynamic-tool", toolName: appel.toolName, input: appel.args, output: appel.result });
+  }
+  if (p.type === "dynamic-tool" || p.type.startsWith("tool-")) {
+    const nom = p.toolName || p.type.slice("tool-".length);
+    const morceaux = [];
+    for (const [cle, titre] of [["input", "Entrée"], ["output", "Sortie"], ["errorText", "Erreur"]]) {
+      if (p[cle] === undefined) continue;
+      const estTexte = typeof p[cle] === "string";
+      morceaux.push(titre + " :\n\n" + bloc(estTexte ? p[cle] : JSON.stringify(p[cle], null, 2), estTexte ? "text" : "json"));
+    }
+    return repli("Outil " + nom, morceaux.join("\n\n"));
+  }
+  return "";
+}
+function enMarkdown(chat) {
+  const roles = { user: "Utilisateur", assistant: "Assistant", system: "Système" };
+  const lignes = ["# " + chat.title, "*" + new Date(chat.createdAt).toLocaleString("fr-FR") + "*"];
+  for (const m of chat.messages) {
+    // Avant marimo 0.15, un message peut n'avoir que `content`.
+    const parties = m.parts && m.parts.length ? m.parts : [{ type: "text", text: m.content || "" }];
+    lignes.push("## " + (roles[m.role] || m.role), ...parties.map(partie).filter(Boolean));
+  }
+  return lignes.join("\n\n") + "\n";
+}
+
+// Clés v2 et v3 (marimo 0.14 et 0.15.0) : une liste de conversations. Clé v5 ensuite : des paires [id, conversation].
+// Une mise à jour de marimo laisse les anciennes clés en place : on les lit toutes.
+function lire() {
+  const cles = Object.keys(localStorage).filter((c) => /^marimo:ai:chatState:v\d+$/.test(c)).sort();
+  const chats = new Map();
+  for (const cle of cles) {
+    for (const c of JSON.parse(localStorage.getItem(cle)).chats) {
+      const chat = Array.isArray(c) ? c[1] : c;
+      if (chat.messages.length) chats.set(chat.id, chat);
+    }
+  }
+  return [...chats.values()].sort((a, b) => b.updatedAt - a.updatedAt);
+}
+function telecharger(nom, texte, type) {
+  const lien = document.createElement("a");
+  lien.href = URL.createObjectURL(new Blob([texte], { type }));
+  lien.download = nom;
+  lien.click();
+  setTimeout(() => URL.revokeObjectURL(lien.href), 1000);
+}
+function bouton(texte, action) {
+  const b = document.createElement("button");
+  b.textContent = texte;
+  b.onclick = action;
+  return b;
+}
+function nomDeFichier(chat) {
+  const titre = chat.title.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-").slice(0, 40).replace(/^-|-$/g, "");
+  return "marimo-" + new Date(chat.createdAt).toISOString().slice(0, 10) + "-" + (titre || "conversation") + ".md";
+}
+function afficher() {
+  const tout = document.getElementById("tout"), liste = document.getElementById("liste");
+  tout.replaceChildren();
+  liste.replaceChildren();
+  let chats;
+  try {
+    chats = lire();
+  } catch (e) {
+    tout.textContent = "Conversations illisibles : " + e.message;
+    return;
+  }
+  if (!chats.length) {
+    tout.textContent = "Aucune conversation dans ce navigateur pour " + location.origin
+      + ". marimo les range par adresse : rouvre-le sur le port utilisé à l'époque.";
+    return;
+  }
+  tout.append(
+    bouton("Tout en Markdown", () => telecharger("marimo-conversations.md", lire().map(enMarkdown).join("\n---\n\n"), "text/markdown")), " ",
+    bouton("Tout en JSON", () => telecharger("marimo-conversations.json", JSON.stringify(lire(), null, 2), "application/json")));
+  for (const chat of chats) {
+    const li = document.createElement("li"), titre = document.createElement("span");
+    titre.textContent = new Date(chat.updatedAt).toLocaleDateString("fr-FR") + " · " + chat.title;
+    li.append(titre, bouton("Markdown", () => telecharger(nomDeFichier(chat), enMarkdown(chat), "text/markdown")));
+    liste.append(li);
+  }
+}
+// Suivre le thème de marimo : à `color-scheme` différent, le navigateur peint le cadre en blanc.
+if (window.frameElement) document.documentElement.style.colorScheme = getComputedStyle(window.frameElement).colorScheme;
+window.addEventListener("storage", afficher);
+afficher();
+</script></body></html>""", height="280px")
