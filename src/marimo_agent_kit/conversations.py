@@ -45,7 +45,7 @@ function enMarkdown(chat) {
   const roles = { user: "Utilisateur", assistant: "Assistant", system: "Système" };
   const lignes = ["# " + chat.title, "*" + new Date(chat.createdAt).toLocaleString("fr-FR") + "*"];
   for (const m of chat.messages) {
-    // Avant marimo 0.15, un message peut n'avoir que `content`.
+    // Dans marimo 0.14, un message peut avoir `content` sans `parts`.
     const parties = m.parts && m.parts.length ? m.parts : [{ type: "text", text: m.content || "" }];
     lignes.push("## " + (roles[m.role] || m.role), ...parties.map(partie).filter(Boolean));
   }
@@ -66,8 +66,9 @@ li span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; whit
 </style></head><body><div id="tout"></div><ul id="liste"></ul><script>"""
     + CONVERSION_JS
     + r"""
-// Clés v2 et v3 (marimo 0.14 et 0.15.0) : une liste de conversations. Clé v5 ensuite : des paires [id, conversation].
-// Une mise à jour de marimo laisse les anciennes clés en place : on les lit toutes.
+// Les clés v2 et v3, de marimo 0.14 et 0.15.0, contiennent une liste de conversations.
+// La clé v5, de marimo 0.15.5 et des versions suivantes, contient des paires [id, conversation].
+// Une mise à jour de marimo peut laisser les anciennes clés, donc cette fonction les lit toutes.
 function lire() {
   const cles = Object.keys(localStorage).filter((c) => /^marimo:ai:chatState:v\d+$/.test(c)).sort();
   const chats = new Map();
@@ -105,12 +106,12 @@ function afficher() {
   try {
     chats = lire();
   } catch (e) {
-    tout.textContent = "Conversations illisibles : " + e.message;
+    tout.textContent = "La lecture des conversations a échoué. Erreur : " + e.message;
     return;
   }
   if (!chats.length) {
-    tout.textContent = "Aucune conversation dans ce navigateur pour " + location.origin
-      + ". marimo les range par adresse : rouvre-le sur le port utilisé à l'époque.";
+    tout.textContent = "Ce navigateur n'a aucune conversation pour l'adresse " + location.origin
+      + ". Rouvre marimo dans le navigateur et à l'adresse où tu as eu ces conversations, avec le même port.";
     return;
   }
   tout.append(
@@ -123,7 +124,7 @@ function afficher() {
     liste.append(li);
   }
 }
-// Suivre le thème de marimo : à `color-scheme` différent, le navigateur peint le cadre en blanc.
+// Le navigateur peint le cadre en blanc si son `color-scheme` diffère de celui de marimo.
 if (window.frameElement) document.documentElement.style.colorScheme = getComputedStyle(window.frameElement).colorScheme;
 window.addEventListener("storage", afficher);
 afficher();
@@ -134,7 +135,8 @@ afficher();
 def cellule() -> str:
     """La cellule autonome : `_mo` est privé à la cellule, donc sans conflit avec le `mo` du notebook."""
     return (
-        "# Exporter les conversations du panneau IA de marimo : colle tout dans une cellule, lance-la, descends sous le code.\n"
+        "# Cette cellule exporte les conversations du panneau IA de marimo.\n"
+        "# Colle tout ce texte dans une cellule vide et lance-la. Les boutons s'affichent sous le code.\n"
         f'import marimo as _mo\n\n_mo.iframe(r"""{PAGE}""", height="280px")\n'
     )
 
